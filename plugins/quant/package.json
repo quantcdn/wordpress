@@ -30,7 +30,7 @@
 		"typesense-instantsearch-adapter": "2.9.0"
 	},
 	"overrides": {
-		"axios": "^1.21.0",
+		"axios": "^1.23.0",
 		"instantsearch.js": {
 			"qs": "^6.17.1"
 		}
