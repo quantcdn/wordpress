@@ -157,6 +157,8 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 
 = 2.0.8 =
 * Added: `QUANT_EXCLUDED_POST_TYPES` and the filter `quant_excluded_post_types` keep public post types out of the static site. The InfiniteWP activity log (`iwp_log`) is excluded by default: each log entry was published as a copy of the home page.
+* Fixed: the site icons of a page were not uploaded to Quant, so a static copy showed no icon.
+* Fixed: scripts, stylesheets and images whose address the web server maps to another folder (for example `/data/plugins/…` for `/wp-content/plugins/…`) were not uploaded. The plugin now requests such a file from the local web server.
 
 = 2.0.7 =
 * Fixed: the push progress and the Search Rebuild progress counted only the items that the open admin page processed, so a run that WP-Cron, a system cron or WP-CLI also processed ended with too low a count (for example "114 completed" for 189 pushed, or "0 completed"). The progress now shows the result of the whole run. With `DISABLE_WP_CRON` set, the plugin no longer starts WP-Cron after content is queued.

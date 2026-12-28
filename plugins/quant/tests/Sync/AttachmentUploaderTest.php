@@ -14,6 +14,8 @@ use PHPUnit\Framework\TestCase;
 use Quant\Api\ApiResponse;
 use Quant\Api\ContentApiInterface;
 use Quant\Sync\AttachmentUploader;
+use Quant\Sync\FetchResult;
+use Quant\Sync\InternalFetcher;
 use Quant\Tests\Support\WordPressStubs;
 
 #[CoversClass(AttachmentUploader::class)]
@@ -23,6 +25,7 @@ final class AttachmentUploaderTest extends TestCase
     use WordPressStubs;
 
     private ContentApiInterface&Mockery\MockInterface $api;
+    private InternalFetcher&Mockery\MockInterface $fetcher;
     private AttachmentUploader $uploader;
     private string $dir;
     private string $relative;
@@ -40,7 +43,9 @@ final class AttachmentUploaderTest extends TestCase
         $this->relative = substr($this->dir, strlen(rtrim(ABSPATH, '/')));
 
         $this->api = Mockery::mock(ContentApiInterface::class);
-        $this->uploader = new AttachmentUploader($this->api);
+        $this->fetcher = Mockery::mock(InternalFetcher::class);
+        $this->fetcher->shouldReceive('fetch')->andReturn(new FetchResult(404, ''))->byDefault();
+        $this->uploader = new AttachmentUploader($this->api, $this->fetcher);
     }
 
     protected function tearDown(): void
@@ -84,7 +89,7 @@ final class AttachmentUploaderTest extends TestCase
         $this->assertSame([$this->relative . '/app.js' => md5('console.log(1)')], $options[AttachmentUploader::INLINE_OPTION]);
 
         // A new process with the stored md5 skips the unchanged file.
-        $fresh = new AttachmentUploader($this->api);
+        $fresh = new AttachmentUploader($this->api, $this->fetcher);
         $this->assertSame(1, $fresh->uploadInlineReferences($markup)['skipped']);
     }
 
@@ -147,5 +152,57 @@ final class AttachmentUploaderTest extends TestCase
 
         $this->assertSame(0, $summary['uploaded']);
         $this->assertSame([$this->relative . '/style.css: quota exceeded'], $summary['errors']);
+    }
+
+    #[Test]
+    public function it_finds_the_site_icons_of_a_page(): void
+    {
+        $markup = '<link rel="icon" href="https://example.com/wp-content/uploads/i-32x32.png?x=1" sizes="32x32" />'
+            . "<link href='/wp-content/uploads/i-180x180.png' rel='apple-touch-icon'>"
+            . '<link rel="shortcut icon" href="https://cdn.test/other.ico"><link rel="canonical" href="https://example.com/a.png">'
+            . '<meta name="msapplication-TileImage" content="https://example.com/wp-content/uploads/i-270x270.png" />';
+
+        $this->assertSame(
+            ['/wp-content/uploads/i-32x32.png', '/wp-content/uploads/i-180x180.png', '/wp-content/uploads/i-270x270.png'],
+            AttachmentUploader::iconReferences($markup)
+        );
+    }
+
+    #[Test]
+    public function it_fetches_a_file_whose_address_is_not_a_path_on_disk(): void
+    {
+        $this->fetcher->shouldReceive('fetch')->once()->with('/data/plugins/x/a.css')->andReturn(new FetchResult(200, 'b{}', 'text/css'));
+        $this->api->shouldReceive('uploadContents')->once()->with('/data/plugins/x/a.css', 'b{}')->andReturn(ApiResponse::success());
+
+        $item = ['path' => '/data/plugins/x/a.css', 'existing_md5' => null];
+
+        $this->assertSame(['uploaded' => 1, 'skipped' => 0, 'errors' => []], $this->uploader->upload(['css' => [$item]]));
+        $this->assertSame(['uploaded' => 0, 'skipped' => 1, 'errors' => []], $this->uploader->upload(['css' => [$item]]));
+    }
+
+    #[Test]
+    public function it_does_not_upload_an_unchanged_missing_or_html_answer(): void
+    {
+        $this->fetcher->shouldReceive('fetch')->with('/data/same.css')->andReturn(new FetchResult(200, 'b{}', 'text/css'));
+        $this->fetcher->shouldReceive('fetch')->with('/data/page.css')->andReturn(new FetchResult(200, '<html>', 'text/html; charset=UTF-8'));
+        $this->fetcher->shouldReceive('fetch')->with('/data/down.css')->andThrow(new \RuntimeException('refused'));
+        $this->api->shouldNotReceive('uploadContents');
+
+        $result = $this->uploader->upload(['css' => [
+            ['path' => '/data/same.css', 'existing_md5' => md5('b{}')],
+            ['path' => '/data/page.css'],
+            ['path' => '/data/gone.css'],
+            ['path' => '/data/down.css'],
+        ]]);
+
+        $this->assertSame(['uploaded' => 0, 'skipped' => 4, 'errors' => []], $result);
+    }
+
+    #[Test]
+    public function it_never_fetches_a_private_file_name(): void
+    {
+        $this->fetcher->shouldNotReceive('fetch');
+
+        $this->uploader->upload(['js' => [['path' => '/data/.env'], ['path' => '/wp-config.php'], ['path' => '/data/../secret.css']]]);
     }
 }

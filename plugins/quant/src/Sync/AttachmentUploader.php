@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quant\Sync;
 
 use Quant\Api\ContentApiInterface;
+use RuntimeException;
 
 /**
  * Uploads the local files the Content API reports as attachments of a page.
@@ -12,7 +13,8 @@ use Quant\Api\ContentApiInterface;
  * The API scans published markup for scripts, stylesheets and media and
  * returns their paths with the md5 it already holds. Files that exist on
  * disk and differ are uploaded, so plugin and core assets reach the edge
- * without being theme assets or media library items.
+ * without being theme assets or media library items. A file whose address is
+ * not a path on disk, because the web server maps it, is fetched instead.
  */
 class AttachmentUploader
 {
@@ -22,8 +24,12 @@ class AttachmentUploader
     /** @var array<string, string> path => md5 uploaded in this process */
     private array $uploaded = [];
 
+    /** @var array<string, true> Paths that were fetched in this process */
+    private array $fetched = [];
+
     public function __construct(
-        private readonly ContentApiInterface $api
+        private readonly ContentApiInterface $api,
+        private readonly InternalFetcher $fetcher
     ) {
     }
 
@@ -50,9 +56,9 @@ class AttachmentUploader
     }
 
     /**
-     * Uploads local scripts and stylesheets that a page names only inside
-     * inline JSON, such as the WordPress emoji loader ("concatemoji"). The
-     * Content API does not report these. The md5 of each upload is kept, so
+     * Uploads the site icons, and the local scripts and stylesheets that a page
+     * names only inside inline JSON, such as the WordPress emoji loader
+     * ("concatemoji"). The Content API does not report these. The md5 of each upload is kept, so
      * a file is sent again only when it changes.
      *
      * @return array{uploaded: int, skipped: int, errors: array<string>}
@@ -61,11 +67,12 @@ class AttachmentUploader
     {
         $known = get_option(self::INLINE_OPTION, []);
         $known = is_array($known) ? $known : [];
-        $items = array_map(static fn(string $path): array => ['path' => $path, 'existing_md5' => $known[$path] ?? null], self::inlineReferences($markup));
+        $paths = array_merge(self::inlineReferences($markup), self::iconReferences($markup));
+        $items = array_map(static fn(string $path): array => ['path' => $path, 'existing_md5' => $known[$path] ?? null], $paths);
 
         $summary = $this->upload(['js' => $items]);
 
-        $changed = array_diff_assoc(array_intersect_key($this->uploaded, array_flip(self::inlineReferences($markup))), $known);
+        $changed = array_diff_assoc(array_intersect_key($this->uploaded, array_flip($paths)), $known);
         if ($changed !== []) {
             update_option(self::INLINE_OPTION, array_merge($known, $changed), false);
         }
@@ -88,6 +95,30 @@ class AttachmentUploader
         }
 
         return array_values(array_unique(array_map(static fn(string $path): string => str_replace('\\/', '/', $path), $matches[1])));
+    }
+
+    /**
+     * Root-relative paths of the site icons: `<link rel="icon">` and its variants, and the Windows tile image.
+     *
+     * @return array<int, string>
+     */
+    public static function iconReferences(string $markup): array
+    {
+        $tags = '#<link\b[^>]*\brel=["\'](?:shortcut icon|icon|apple-touch-icon(?:-precomposed)?)["\'][^>]*>|<meta\b[^>]*\bname=["\']msapplication-TileImage["\'][^>]*>#i';
+        preg_match_all($tags, $markup, $found);
+
+        $paths = [];
+        foreach ($found[0] as $tag) {
+            if (preg_match('#\b(?:href|content)=["\']([^"\']+)["\']#i', $tag, $url) !== 1 || !Paths::isLocal($url[1])) {
+                continue;
+            }
+            $path = wp_parse_url($url[1], PHP_URL_PATH);
+            if (is_string($path)) {
+                $paths[$path] = $path;
+            }
+        }
+
+        return array_values($paths);
     }
 
     /**
@@ -136,16 +167,24 @@ class AttachmentUploader
 
         $servedPath = Paths::normalise(strtok($url, '?') ?: $url);
         $file = Paths::localFile($url);
-        $md5 = $file !== null ? md5_file($file) : false;
-        if ($file === null || $md5 === false) {
+        $contents = $file === null ? $this->fetchMapped($servedPath) : null;
+        $md5 = $file !== null ? md5_file($file) : self::hash($contents);
+        $known = [$item['existing_md5'] ?? null, $this->uploaded[$servedPath] ?? null];
+        if ($md5 === false || in_array($md5, $known, true)) {
             return false;
         }
 
-        if (($item['existing_md5'] ?? null) === $md5 || ($this->uploaded[$servedPath] ?? null) === $md5) {
-            return false;
-        }
+        return $this->send($servedPath, $md5, $file, (string) $contents);
+    }
 
-        $response = $this->api->uploadFile($servedPath, $file);
+    /**
+     * @return bool|string true uploaded, string error
+     */
+    private function send(string $servedPath, string $md5, ?string $file, string $contents): bool|string
+    {
+        $response = $file !== null
+            ? $this->api->uploadFile($servedPath, $file)
+            : $this->api->uploadContents($servedPath, $contents);
         if (!$response->success) {
             return "{$servedPath}: {$response->message}";
         }
@@ -153,6 +192,30 @@ class AttachmentUploader
         $this->uploaded[$servedPath] = $md5;
 
         return true;
+    }
+
+    private static function hash(?string $contents): string|false
+    {
+        return $contents === null ? false : md5($contents);
+    }
+
+    /**
+     * Contents of a public file that the web server maps to another location, or null. One request per path and process.
+     */
+    private function fetchMapped(string $path): ?string
+    {
+        if (isset($this->fetched[$path]) || str_contains($path, '..') || !Paths::isPublicFileName($path)) {
+            return null;
+        }
+        $this->fetched[$path] = true;
+
+        try {
+            $result = $this->fetcher->fetch($path);
+        } catch (RuntimeException) {
+            return null;
+        }
+
+        return $result->isOk() && !str_contains($result->contentType, 'text/html') ? $result->body : null;
     }
 
     /**
