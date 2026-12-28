@@ -5,7 +5,7 @@ Tags: static, cdn, static site generator, jamstack, search
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 2.0.7
+Stable tag: 2.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -224,6 +224,9 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 * Updated minimum PHP requirement to 7.4 (previously stated 8.1).
 
 == Upgrade Notice ==
+
+= 2.0.8 =
+Site icons and files with a mapped address are uploaded, and the InfiniteWP activity log is no longer published as pages.
 
 = 2.0.7 =
 The push and Search Rebuild progress show the result of the whole run, and the plugin no longer starts WP-Cron when DISABLE_WP_CRON is set.
