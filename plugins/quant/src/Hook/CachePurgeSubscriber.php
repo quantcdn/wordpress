@@ -6,6 +6,7 @@ namespace Quant\Hook;
 
 use Quant\Api\ContentApiInterface;
 use Quant\Core\Settings;
+use Quant\Sync\ExcludedPostTypes;
 use Quant\Sync\Paths;
 use WP_Post;
 
@@ -195,6 +196,7 @@ class CachePurgeSubscriber
     private function ignored(WP_Post $post): bool
     {
         return in_array($post->post_type, ContentSyncSubscriber::IGNORED_POST_TYPES, true)
+            || ExcludedPostTypes::contains($post->post_type)
             || !is_post_type_viewable($post->post_type);
     }
 

@@ -72,10 +72,10 @@ final class SeederTest extends TestCase
         Functions\when('post_type_exists')->alias(static fn(string $t): bool => in_array($t, ['post', 'page', 'book'], true));
         Functions\when('get_post_types')->alias(static function (array $args, string $output = 'names'): array {
             if (isset($args['_builtin']) && $args['_builtin'] === false) {
-                return ['book' => new WP_Post_Type('book', true, true, 'books'), 'private' => new WP_Post_Type('private', true, false)];
+                return ['book' => new WP_Post_Type('book', true, true, 'books'), 'private' => new WP_Post_Type('private', true, false), 'iwp_log' => new WP_Post_Type('iwp_log')];
             }
             if (!empty($args['has_archive'])) {
-                return ['book' => 'book'];
+                return ['book' => 'book', 'iwp_log' => 'iwp_log'];
             }
             return ['post' => 'post', 'page' => 'page', 'book' => 'book'];
         });

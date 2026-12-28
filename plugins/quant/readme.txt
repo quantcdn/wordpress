@@ -78,6 +78,8 @@ Set these to configure the plugin without the admin UI (for example on Quant Clo
 define('QUANT_HTTP_REQUEST_TIMEOUT', 60);
 `
 
+`QUANT_EXCLUDED_POST_TYPES` is a comma-separated list of public post types that the plugin never publishes. The InfiniteWP activity log (`iwp_log`) is always on the list. The filter `quant_excluded_post_types` changes the whole list. To remove copies that an older version published, run `wp quant sync --type=iwp_log --process` one time.
+
 == Styling the search page ==
 
 The search page (the page the plugin creates, the "Quant Search" block and the `[quant_search]` shortcode) uses the theme's fonts and text colour. Result titles are in the text colour and are underlined on hover and focus. Lines, count badges, tags and secondary text are mixes of the text colour, so the page also works on a dark theme. The plugin's own rules apply only inside `.quant-search`; the bundled InstantSearch.js theme styles the `ais-` widget classes.
@@ -152,6 +154,9 @@ If the push still fails, the job stays in the queue as failed. While the job has
 Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms). Contact Form 7 needs `define('WPCF7_LOAD_JS', false);`.
 
 == Changelog ==
+
+= 2.0.8 =
+* Added: `QUANT_EXCLUDED_POST_TYPES` and the filter `quant_excluded_post_types` keep public post types out of the static site. The InfiniteWP activity log (`iwp_log`) is excluded by default: each log entry was published as a copy of the home page.
 
 = 2.0.7 =
 * Fixed: the push progress and the Search Rebuild progress counted only the items that the open admin page processed, so a run that WP-Cron, a system cron or WP-CLI also processed ended with too low a count (for example "114 completed" for 189 pushed, or "0 completed"). The progress now shows the result of the whole run. With `DISABLE_WP_CRON` set, the plugin no longer starts WP-Cron after content is queued.

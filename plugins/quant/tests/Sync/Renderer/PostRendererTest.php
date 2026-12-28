@@ -44,6 +44,7 @@ final class PostRendererTest extends TestCase
         Functions\when('get_post_type_object')->alias(static fn(string $type) => match ($type) {
             'post', 'page' => new WP_Post_Type($type),
             'book' => new WP_Post_Type('book'),
+            'iwp_log' => new WP_Post_Type('iwp_log'),
             'secret' => new WP_Post_Type('secret', false),
             default => null,
         });
@@ -65,6 +66,7 @@ final class PostRendererTest extends TestCase
         $this->assertTrue($this->renderer->supports($this->makePost(2, 'page')));
         $this->assertTrue($this->renderer->supports($this->makePost(3, 'book')));
         $this->assertFalse($this->renderer->supports($this->makePost(4, 'secret')));
+        $this->assertFalse($this->renderer->supports($this->makePost(8, 'iwp_log')));
         $this->assertFalse($this->renderer->supports($this->makePost(5, 'unknown')));
         $this->assertFalse($this->renderer->supports($this->makePost(6, 'post', 'draft')));
         $this->assertFalse($this->renderer->supports($this->makePost(7, 'post', 'private')));

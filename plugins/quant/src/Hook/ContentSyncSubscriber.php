@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quant\Hook;
 
 use Quant\Core\Settings;
+use Quant\Sync\ExcludedPostTypes;
 use Quant\Sync\Paths;
 use Quant\Sync\SyncAction;
 use Quant\Sync\SyncJob;
@@ -254,6 +255,10 @@ class ContentSyncSubscriber
     private function ignoredPost(WP_Post $post): bool
     {
         if (in_array($post->post_type, self::IGNORED_POST_TYPES, true) || $post->post_type === 'attachment') {
+            return true;
+        }
+
+        if (ExcludedPostTypes::contains($post->post_type)) {
             return true;
         }
 

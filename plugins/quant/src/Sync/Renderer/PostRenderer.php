@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Quant\Sync\Renderer;
 
+use Quant\Sync\ExcludedPostTypes;
 use Quant\Sync\Exception\UnpublishedContentException;
 use Quant\Sync\Paths;
 use RuntimeException;
@@ -29,6 +30,10 @@ final class PostRenderer implements ContentRendererInterface
 
         if (in_array($post->post_type, self::BUILTIN_POST_TYPES, true)) {
             return true;
+        }
+
+        if (ExcludedPostTypes::contains($post->post_type)) {
+            return false;
         }
 
         $postTypeObject = get_post_type_object($post->post_type);
