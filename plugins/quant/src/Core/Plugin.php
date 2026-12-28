@@ -94,7 +94,7 @@ class Plugin
         ));
         $c->singleton(Sync\Renderer\ContentRendererInterface::class, static fn(Container $c) => new Sync\Renderer\PostRenderer($c->get(Sync\Renderer\RouteRenderer::class)));
         $c->singleton(Sync\Renderer\TermRenderer::class, static fn(Container $c) => new Sync\Renderer\TermRenderer($c->get(Sync\Renderer\RouteRenderer::class)));
-        $c->singleton(Sync\AttachmentUploader::class, static fn(Container $c) => new Sync\AttachmentUploader($c->get(Api\ContentApiInterface::class)));
+        $c->singleton(Sync\AttachmentUploader::class, static fn(Container $c) => new Sync\AttachmentUploader($c->get(Api\ContentApiInterface::class), $c->get(Sync\InternalFetcher::class)));
         $c->singleton(Sync\Publisher::class, static fn(Container $c) => new Sync\Publisher(
             $c->get(Api\ContentApiInterface::class),
             $c->get(Settings::class),

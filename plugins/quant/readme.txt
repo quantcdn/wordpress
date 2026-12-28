@@ -5,7 +5,7 @@ Tags: static, cdn, static site generator, jamstack, search
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 2.0.7
+Stable tag: 2.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,8 @@ Set these to configure the plugin without the admin UI (for example on Quant Clo
 `
 define('QUANT_HTTP_REQUEST_TIMEOUT', 60);
 `
+
+`QUANT_EXCLUDED_POST_TYPES` is a comma-separated list of public post types that the plugin never publishes. The InfiniteWP activity log (`iwp_log`) is always on the list. The filter `quant_excluded_post_types` changes the whole list. To remove copies that an older version published, run `wp quant sync --type=iwp_log --process` one time.
 
 == Styling the search page ==
 
@@ -153,6 +155,11 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 
 == Changelog ==
 
+= 2.0.8 =
+* Added: `QUANT_EXCLUDED_POST_TYPES` and the filter `quant_excluded_post_types` keep public post types out of the static site. The InfiniteWP activity log (`iwp_log`) is excluded by default: each log entry was published as a copy of the home page.
+* Fixed: the site icons of a page were not uploaded to Quant, so a static copy showed no icon.
+* Fixed: scripts, stylesheets and images whose address the web server maps to another folder (for example `/data/plugins/…` for `/wp-content/plugins/…`) were not uploaded. The plugin now requests such a file from the local web server.
+
 = 2.0.7 =
 * Fixed: the push progress and the Search Rebuild progress counted only the items that the open admin page processed, so a run that WP-Cron, a system cron or WP-CLI also processed ended with too low a count (for example "114 completed" for 189 pushed, or "0 completed"). The progress now shows the result of the whole run. With `DISABLE_WP_CRON` set, the plugin no longer starts WP-Cron after content is queued.
 
@@ -217,6 +224,9 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 * Updated minimum PHP requirement to 7.4 (previously stated 8.1).
 
 == Upgrade Notice ==
+
+= 2.0.8 =
+Site icons and files with a mapped address are uploaded, and the InfiniteWP activity log is no longer published as pages.
 
 = 2.0.7 =
 The push and Search Rebuild progress show the result of the whole run, and the plugin no longer starts WP-Cron when DISABLE_WP_CRON is set.

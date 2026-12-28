@@ -112,7 +112,7 @@ class Seeder
         $types = get_post_types(['public' => true, '_builtin' => false], 'objects');
         $names = [];
         foreach ($types as $type) {
-            if ($type->publicly_queryable !== false) {
+            if ($type->publicly_queryable !== false && !ExcludedPostTypes::contains($type->name)) {
                 $names[] = $type->name;
             }
         }
@@ -246,7 +246,7 @@ class Seeder
         $jobs = [];
 
         foreach (get_post_types(['public' => true, 'has_archive' => true], 'names') as $postType) {
-            $link = get_post_type_archive_link($postType);
+            $link = ExcludedPostTypes::contains($postType) ? false : get_post_type_archive_link($postType);
             if (!is_string($link)) {
                 continue;
             }

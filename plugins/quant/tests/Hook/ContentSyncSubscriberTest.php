@@ -47,7 +47,7 @@ final class ContentSyncSubscriberTest extends TestCase
         Functions\when('wp_is_post_autosave')->justReturn(false);
         Functions\when('wp_is_post_revision')->justReturn(false);
         Functions\when('get_post_type_object')->alias(static fn(string $t) => match ($t) {
-            'post', 'page', 'book' => new WP_Post_Type($t),
+            'post', 'page', 'book', 'iwp_log' => new WP_Post_Type($t),
             'secret' => new WP_Post_Type($t, false),
             default => in_array($t, ContentSyncSubscriber::IGNORED_POST_TYPES, true) ? new WP_Post_Type($t, false) : null,
         });
@@ -382,5 +382,19 @@ final class ContentSyncSubscriberTest extends TestCase
 
         $this->assertSame([], array_filter($this->pushed, static fn(SyncJob $j): bool => $j->type === SyncType::Archive));
         $this->assertCount(1, array_filter($this->pushed, static fn(SyncJob $j): bool => $j->type === SyncType::Home));
+    }
+
+    #[Test]
+    public function it_queues_nothing_for_an_excluded_post_type(): void
+    {
+        $post = $this->makePost(9, 'iwp_log');
+        Functions\when('get_post')->justReturn($post);
+        Functions\when('get_permalink')->justReturn('https://example.com/iwp_log/x/');
+
+        $this->subscriber->onPrePostUpdate(9);
+        $this->subscriber->onAfterInsertPost(9, $post);
+        $this->subscriber->onTransitionPostStatus('trash', 'publish', $post);
+
+        $this->assertSame([], $this->pushed);
     }
 }
