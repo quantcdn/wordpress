@@ -21,7 +21,8 @@ class QuantContentApi implements ContentApiInterface
     public function __construct(
         private readonly Settings $settings,
         private readonly HttpClientInterface $http,
-        private readonly RetryPolicy $retry = new RetryPolicy()
+        private readonly RetryPolicy $retry = new RetryPolicy(),
+        private readonly ?FileGuardInterface $guard = null
     ) {
     }
 
@@ -80,6 +81,11 @@ class QuantContentApi implements ContentApiInterface
     {
         if (!is_file($localPath) || !is_readable($localPath)) {
             return ApiResponse::error("File not found: {$localPath}");
+        }
+
+        $refusal = $this->guard?->refuse($path, $localPath);
+        if ($refusal !== null) {
+            return $refusal;
         }
 
         $response = $this->retry->run(fn(): array => $this->http->upload(

@@ -205,4 +205,14 @@ final class AttachmentUploaderTest extends TestCase
 
         $this->uploader->upload(['js' => [['path' => '/data/.env'], ['path' => '/wp-config.php'], ['path' => '/data/../secret.css']]]);
     }
+
+    #[Test]
+    public function it_counts_a_file_that_visitors_cannot_open_as_skipped(): void
+    {
+        $this->api->shouldReceive('uploadFile')->once()->andReturn(ApiResponse::success(['skipped' => true]));
+
+        $summary = $this->uploader->upload(['js' => [['path' => $this->relative . '/app.js', 'existing_md5' => null]]]);
+
+        $this->assertSame(['uploaded' => 0, 'skipped' => 1, 'errors' => []], $summary);
+    }
 }

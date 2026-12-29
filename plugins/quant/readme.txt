@@ -5,7 +5,7 @@ Tags: static, cdn, static site generator, jamstack, search
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 2.0.8
+Stable tag: 2.0.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -79,6 +79,14 @@ define('QUANT_HTTP_REQUEST_TIMEOUT', 60);
 `
 
 `QUANT_EXCLUDED_POST_TYPES` is a comma-separated list of public post types that the plugin never publishes. The InfiniteWP activity log (`iwp_log`) is always on the list. The filter `quant_excluded_post_types` changes the whole list. To remove copies that an older version published, run `wp quant sync --type=iwp_log --process` one time.
+
+= Private files =
+
+The plugin uploads a file of the uploads folder only when a visitor can open it. It requests the file from the web server without a login, a cookie or a referer, and skips it if the answer is an error, a redirect or an HTML page. If a hotlink rule on the web server refuses requests without a referer, allow them, or use the filter `quant_visitor_can_open_file`. The arguments are the decision, the path and the HTTP status:
+
+`
+add_filter('quant_visitor_can_open_file', fn($served, $path, $status) => $served && !str_starts_with($path, '/wp-content/uploads/members/'), 10, 3);
+`
 
 == Styling the search page ==
 
@@ -155,6 +163,10 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 
 == Changelog ==
 
+= 2.0.9 =
+* Security: files in the uploads folder that a visitor cannot open are not uploaded to Quant. Form and access control plugins protect private documents there with web server rules or a login, but earlier versions read them from disk and uploaded them. The plugin now asks the web server for each file as an anonymous visitor first. Files that an earlier version uploaded stay in Quant until you unpublish them.
+* Added: the filter `quant_visitor_can_open_file` changes this decision for a file.
+
 = 2.0.8 =
 * Added: `QUANT_EXCLUDED_POST_TYPES` and the filter `quant_excluded_post_types` keep public post types out of the static site. The InfiniteWP activity log (`iwp_log`) is excluded by default: each log entry was published as a copy of the home page.
 * Fixed: the site icons of a page were not uploaded to Quant, so a static copy showed no icon.
@@ -224,6 +236,9 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 * Updated minimum PHP requirement to 7.4 (previously stated 8.1).
 
 == Upgrade Notice ==
+
+= 2.0.9 =
+Security: protected files in the uploads folder, such as documents sent with a form, are no longer uploaded to Quant.
 
 = 2.0.8 =
 Site icons and files with a mapped address are uploaded, and the InfiniteWP activity log is no longer published as pages.

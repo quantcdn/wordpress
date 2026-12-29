@@ -132,4 +132,20 @@ final class InternalFetcherTest extends TestCase
 
         $fetcher->fetch('/');
     }
+
+    #[Test]
+    public function it_asks_for_a_file_as_a_visitor_without_the_internal_token(): void
+    {
+        $result = (new InternalFetcher($this->mockSettings(static: ['webserver_url' => 'http://localhost'])))->fetchAsVisitor('/a.pdf');
+
+        $headers = $this->captured['args']['headers'];
+        $this->assertSame('http://localhost/a.pdf', $this->captured['url']);
+        $this->assertArrayNotHasKey('Quant-Token', $headers);
+        $this->assertArrayNotHasKey('Referer', $headers);
+        $this->assertSame('bytes=0-0', $headers['Range']);
+        $this->assertSame('localhost:8088', $headers['Host']);
+        $this->assertSame([], $this->captured['args']['cookies']);
+        $this->assertSame(0, $this->captured['args']['redirection']);
+        $this->assertSame(200, $result->status);
+    }
 }

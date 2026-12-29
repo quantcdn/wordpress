@@ -32,9 +32,33 @@ class InternalFetcher
      */
     public function fetch(string $pathOrUrl, int $timeout = 60): FetchResult
     {
-        $original = $this->toAbsoluteUrl($pathOrUrl);
-        $url = $this->toInternalUrl($original);
+        return $this->request($pathOrUrl, $this->requestArgs($timeout));
+    }
+
+    /**
+     * Ask for a file the way an anonymous visitor does: no internal token, no
+     * referer, no cookies. Only the first byte is requested.
+     *
+     * @throws RuntimeException when the HTTP request itself fails
+     */
+    public function fetchAsVisitor(string $path, int $timeout = 30): FetchResult
+    {
         $args = $this->requestArgs($timeout);
+        unset($args['headers'][self::TOKEN_HEADER], $args['headers']['Referer']);
+        $args['cookies'] = [];
+        $args['headers']['Accept'] = '*/*';
+        $args['headers']['Range'] = 'bytes=0-0';
+        $args['limit_response_size'] = 1024;
+
+        return $this->request($path, $args);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     */
+    private function request(string $pathOrUrl, array $args): FetchResult
+    {
+        $url = $this->toInternalUrl($this->toAbsoluteUrl($pathOrUrl));
 
         $response = wp_remote_get($url, $args);
 

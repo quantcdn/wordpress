@@ -178,7 +178,7 @@ class AttachmentUploader
     }
 
     /**
-     * @return bool|string true uploaded, string error
+     * @return bool|string true uploaded, false skipped, string error
      */
     private function send(string $servedPath, string $md5, ?string $file, string $contents): bool|string
     {
@@ -187,6 +187,9 @@ class AttachmentUploader
             : $this->api->uploadContents($servedPath, $contents);
         if (!$response->success) {
             return "{$servedPath}: {$response->message}";
+        }
+        if (!empty($response->data[VisitorAccess::SKIPPED])) {
+            return false;
         }
 
         $this->uploaded[$servedPath] = $md5;
