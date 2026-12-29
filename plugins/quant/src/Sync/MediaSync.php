@@ -42,22 +42,30 @@ final class MediaSync
             return FileSyncResult::failure('', "Could not determine CDN path for attachment {$attachmentId}");
         }
 
-        // Upload the main file
+        $result = $this->uploadMain($cdnPath, $localPath);
+        if (!$result->success || $result->meta !== [] || !$this->isImage($post)) {
+            return $result;
+        }
+
+        $sizesSynced = $this->syncImageSizes($attachmentId, $localPath);
+
+        return FileSyncResult::success($cdnPath, array_filter(['sizes_synced' => $sizesSynced]));
+    }
+
+    /**
+     * Upload the original file. The result has the `skipped` meta when visitors
+     * cannot open the file; the smaller sizes are then not uploaded either.
+     */
+    private function uploadMain(string $cdnPath, string $localPath): FileSyncResult
+    {
         $response = $this->api->uploadFile($cdnPath, $localPath);
         if (!$response->success) {
             return FileSyncResult::failure($cdnPath, $response->message, $response->detail, $response->transient);
         }
 
-        // Sync image sizes if this is an image
-        $meta = [];
-        if ($this->isImage($post)) {
-            $sizesSynced = $this->syncImageSizes($attachmentId, $localPath);
-            if ($sizesSynced > 0) {
-                $meta['sizes_synced'] = $sizesSynced;
-            }
-        }
+        $skipped = !empty($response->data[VisitorAccess::SKIPPED]);
 
-        return FileSyncResult::success($cdnPath, $meta);
+        return FileSyncResult::success($cdnPath, $skipped ? [VisitorAccess::SKIPPED => true] : []);
     }
 
     /**

@@ -397,4 +397,21 @@ final class MediaSyncTest extends TestCase
 
         return $post;
     }
+
+    #[Test]
+    public function it_skips_all_sizes_of_an_image_that_visitors_cannot_open(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'quant');
+        Functions\when('get_post')->justReturn($this->createAttachmentPost(9, 'image/jpeg'));
+        Functions\when('get_attached_file')->justReturn($file);
+        Functions\when('wp_get_attachment_url')->justReturn('https://example.com/wp-content/uploads/formidable/a.jpg');
+        Functions\when('wp_parse_url')->alias('parse_url');
+        $this->api->shouldReceive('uploadFile')->once()->andReturn(ApiResponse::success(['skipped' => true]));
+
+        $result = $this->mediaSync->sync(9);
+        unlink($file);
+
+        $this->assertTrue($result->success);
+        $this->assertSame(['skipped' => true], $result->meta);
+    }
 }

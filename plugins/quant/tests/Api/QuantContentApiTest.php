@@ -442,4 +442,16 @@ final class QuantContentApiTest extends TestCase
 
         $this->assertTrue($this->api->uploadFile('/a.txt', $this->file)->success);
     }
+
+    #[Test]
+    public function it_sends_nothing_when_the_guard_refuses_a_file(): void
+    {
+        $refusal = ApiResponse::success(['skipped' => true]);
+        $guard = \Mockery::mock(\Quant\Api\FileGuardInterface::class);
+        $guard->shouldReceive('refuse')->once()->with('/a.pdf', $this->file)->andReturn($refusal);
+        $api = new QuantContentApi($this->mockSettings(), $this->http, RetryPolicy::none(), $guard);
+
+        $this->assertSame($refusal, $api->uploadFile('/a.pdf', $this->file));
+        $this->assertSame([], $this->http->calls);
+    }
 }
