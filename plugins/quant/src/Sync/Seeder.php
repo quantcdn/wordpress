@@ -121,16 +121,32 @@ class Seeder
     }
 
     /**
+     * The ids of all posts that match. The Events Calendar limits a query for
+     * its events to the coming ones, also outside its own pages; its
+     * `tribe_suppress_query_filters` argument turns that off, so that past
+     * events, which visitors can open, are published too.
+     *
+     * @param array<string, mixed> $query
+     * @return array<int>
+     */
+    private function allIds(array $query): array
+    {
+        return array_map('intval', get_posts($query + [
+            'posts_per_page' => -1,
+            'fields' => 'ids',
+            'no_found_rows' => true,
+            'tribe_suppress_query_filters' => true,
+        ]));
+    }
+
+    /**
      * @return array<SyncJob>
      */
     private function postJobs(string $postType, SyncType $syncType): array
     {
-        $ids = get_posts([
+        $ids = $this->allIds([
             'post_type' => $postType,
             'post_status' => 'publish',
-            'posts_per_page' => -1,
-            'fields' => 'ids',
-            'no_found_rows' => true,
             'has_password' => false,
         ]);
 
@@ -138,7 +154,7 @@ class Seeder
 
         return array_map(
             static fn(int $id): SyncJob => new SyncJob($syncType, (string) $id, SyncAction::Publish, $meta),
-            array_map('intval', $ids)
+            $ids
         );
     }
 
@@ -147,17 +163,14 @@ class Seeder
      */
     private function mediaJobs(): array
     {
-        $ids = get_posts([
+        $ids = $this->allIds([
             'post_type' => 'attachment',
             'post_status' => 'inherit',
-            'posts_per_page' => -1,
-            'fields' => 'ids',
-            'no_found_rows' => true,
         ]);
 
         return array_map(
             static fn(int $id): SyncJob => new SyncJob(SyncType::Media, (string) $id, SyncAction::Publish),
-            array_map('intval', $ids)
+            $ids
         );
     }
 
@@ -401,17 +414,14 @@ class Seeder
             return [];
         }
 
-        $ids = get_posts([
+        $ids = $this->allIds([
             'post_type' => $this->search->indexedPostTypes(),
             'post_status' => 'publish',
-            'posts_per_page' => -1,
-            'fields' => 'ids',
-            'no_found_rows' => true,
         ]);
 
         return array_map(
             static fn(int $id): SyncJob => new SyncJob(SyncType::SearchRecord, (string) $id, SyncAction::Publish),
-            array_map('intval', $ids)
+            $ids
         );
     }
 }

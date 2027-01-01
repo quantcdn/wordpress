@@ -15,6 +15,7 @@ use Quant\Api\ContentApiInterface;
 use Quant\Api\ApiResponse;
 use Quant\Sync\MediaSync;
 use Quant\Sync\FileSyncResult;
+use Quant\Sync\VisitorAccess;
 
 #[CoversClass(MediaSync::class)]
 final class MediaSyncTest extends TestCase
@@ -86,7 +87,7 @@ final class MediaSyncTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_failure_when_attachment_not_found(): void
+    public function it_skips_an_attachment_that_was_deleted_after_it_was_queued(): void
     {
         Functions\when('get_post')
             ->justReturn(null);
@@ -94,8 +95,8 @@ final class MediaSyncTest extends TestCase
         $result = $this->mediaSync->sync(999);
 
         $this->assertInstanceOf(FileSyncResult::class, $result);
-        $this->assertFalse($result->success);
-        $this->assertStringContainsString('not found', $result->message);
+        $this->assertTrue($result->success);
+        $this->assertSame([VisitorAccess::SKIPPED => true], $result->meta);
     }
 
     #[Test]
@@ -115,7 +116,7 @@ final class MediaSyncTest extends TestCase
     }
 
     #[Test]
-    public function it_returns_failure_when_file_does_not_exist(): void
+    public function it_fails_on_a_missing_file_when_the_uploads_folder_is_not_available(): void
     {
         $attachmentId = 123;
 
@@ -124,6 +125,7 @@ final class MediaSyncTest extends TestCase
 
         Functions\when('get_attached_file')
             ->justReturn('/non/existent/file.jpg');
+        Functions\when('wp_upload_dir')->justReturn(['basedir' => '/non/existent']);
 
         $result = $this->mediaSync->sync($attachmentId);
 
@@ -413,5 +415,18 @@ final class MediaSyncTest extends TestCase
 
         $this->assertTrue($result->success);
         $this->assertSame(['skipped' => true], $result->meta);
+    }
+
+    #[Test]
+    public function it_skips_a_media_item_whose_file_is_no_longer_on_disk(): void
+    {
+        Functions\when('get_post')->justReturn($this->createAttachmentPost(123, 'image/jpeg'));
+        Functions\when('get_attached_file')->justReturn('/non/existent/file.jpg');
+        Functions\when('wp_upload_dir')->justReturn(['basedir' => sys_get_temp_dir()]);
+
+        $result = $this->mediaSync->sync(123);
+
+        $this->assertTrue($result->success);
+        $this->assertSame([VisitorAccess::SKIPPED => true], $result->meta);
     }
 }

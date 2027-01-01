@@ -149,6 +149,22 @@ final class SeederTest extends TestCase
     }
 
     #[Test]
+    public function it_asks_the_events_calendar_for_past_events_too(): void
+    {
+        $queries = [];
+        Functions\when('get_posts')->alias(static function (array $args) use (&$queries): array {
+            $queries[] = $args;
+            return [7];
+        });
+
+        $this->assertCount(1, $this->seeder()->jobsFor('book'));
+
+        $this->assertTrue($queries[0]['tribe_suppress_query_filters']);
+        $this->assertSame(-1, $queries[0]['posts_per_page']);
+        $this->assertFalse($queries[0]['has_password']);
+    }
+
+    #[Test]
     public function it_builds_post_page_cpt_and_media_jobs(): void
     {
         $seeder = $this->seeder();

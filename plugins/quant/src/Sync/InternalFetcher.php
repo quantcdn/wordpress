@@ -28,11 +28,20 @@ class InternalFetcher
     /**
      * Fetch a path (or absolute URL) from the local server.
      *
-     * @throws RuntimeException when the HTTP request itself fails
+     * @throws RuntimeException when the HTTP request itself fails, or the page redirects to itself
      */
     public function fetch(string $pathOrUrl, int $timeout = 60): FetchResult
     {
-        return $this->request($pathOrUrl, $this->requestArgs($timeout));
+        return $this->requestPage($pathOrUrl, $this->requestArgs($timeout));
+    }
+
+    private function redirectsToItself(string $pathOrUrl, FetchResult $result): bool
+    {
+        $location = (string) $result->redirectLocation;
+
+        return $result->isRedirect()
+            && Paths::isLocal($location)
+            && Paths::normalise($location) === Paths::normalise($pathOrUrl);
     }
 
     /**
@@ -50,7 +59,31 @@ class InternalFetcher
         $args['headers']['Range'] = 'bytes=0-0';
         $args['limit_response_size'] = 1024;
 
-        return $this->request($path, $args);
+        return $this->requestPage($path, $args);
+    }
+
+    /**
+     * A redirect to the same address in another form (HTTPS, the trailing
+     * slash) is followed once. It is not a redirect for Quant, which stores one
+     * form, and a redirected file is not a file that visitors cannot open.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @throws RuntimeException when the address redirects to itself again
+     */
+    private function requestPage(string $pathOrUrl, array $args): FetchResult
+    {
+        $result = $this->request($pathOrUrl, $args);
+
+        if ($this->redirectsToItself($pathOrUrl, $result)) {
+            $result = $this->request((string) $result->redirectLocation, $args);
+        }
+
+        if ($this->redirectsToItself($pathOrUrl, $result)) {
+            throw new RuntimeException(esc_html("The web server redirects {$pathOrUrl} to itself ({$result->redirectLocation}). Check the HTTPS and host name redirects of the site."));
+        }
+
+        return $result;
     }
 
     /**
@@ -58,7 +91,14 @@ class InternalFetcher
      */
     private function request(string $pathOrUrl, array $args): FetchResult
     {
-        $url = $this->toInternalUrl($this->toAbsoluteUrl($pathOrUrl));
+        $publicUrl = $this->toAbsoluteUrl($pathOrUrl);
+        $url = $this->toInternalUrl($publicUrl);
+
+        // Visitors use HTTPS but this request does not: say so, as a proxy does. Otherwise a site that
+        // forces HTTPS answers with a redirect in place of the page.
+        if ($this->isHttps($publicUrl) && !$this->isHttps($url)) {
+            $args['headers'] += ['X-Forwarded-Proto' => 'https'];
+        }
 
         $response = wp_remote_get($url, $args);
 
@@ -166,6 +206,11 @@ class InternalFetcher
 
         /** This filter is documented in v2.0.0; it adjusts the request args used for internal rendering. */
         return (array) apply_filters('quant_internal_fetch_args', $args);
+    }
+
+    private function isHttps(string $url): bool
+    {
+        return stripos($url, 'https://') === 0;
     }
 
     private function toAbsoluteUrl(string $pathOrUrl): string

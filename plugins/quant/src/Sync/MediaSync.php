@@ -25,7 +25,8 @@ final class MediaSync
         $post = get_post($attachmentId);
 
         if (!$post instanceof WP_Post) {
-            return FileSyncResult::failure('', "Attachment {$attachmentId} not found");
+            // Deleted after it was queued: nothing to upload.
+            return FileSyncResult::success('', [VisitorAccess::SKIPPED => true]);
         }
 
         if ($post->post_type !== 'attachment') {
@@ -34,7 +35,7 @@ final class MediaSync
 
         $localPath = get_attached_file($attachmentId);
         if (!$localPath || !file_exists($localPath)) {
-            return FileSyncResult::failure('', "File not found for attachment {$attachmentId}");
+            return $this->missingFile($attachmentId);
         }
 
         $cdnPath = $this->getAttachmentPath($attachmentId);
@@ -50,6 +51,21 @@ final class MediaSync
         $sizesSynced = $this->syncImageSizes($attachmentId, $localPath);
 
         return FileSyncResult::success($cdnPath, array_filter(['sizes_synced' => $sizesSynced]));
+    }
+
+    /**
+     * The media library can list a file that is no longer on disk. Visitors get
+     * a 404 for it and a retry cannot help, so it is skipped. When the whole
+     * uploads folder is missing (a storage failure), it is an error.
+     */
+    private function missingFile(int $attachmentId): FileSyncResult
+    {
+        $uploads = wp_upload_dir(null, false);
+        if (!is_dir((string) ($uploads['basedir'] ?? ''))) {
+            return FileSyncResult::failure('', "File not found for attachment {$attachmentId}: the uploads folder is not available");
+        }
+
+        return FileSyncResult::success('', [VisitorAccess::SKIPPED => true]);
     }
 
     /**

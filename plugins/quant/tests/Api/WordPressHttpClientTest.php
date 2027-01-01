@@ -148,7 +148,40 @@ final class WordPressHttpClientTest extends TestCase
     }
 
     #[Test]
-    public function it_refuses_a_file_that_does_not_fit_in_php_memory(): void
+    public function it_refuses_a_file_that_does_not_fit_in_php_memory_without_curl(): void
+    {
+        $client = new class (static fn(): array => ['timeout' => 30, 'sslverify' => true]) extends WordPressHttpClient {
+            protected function curlAvailable(): bool
+            {
+                return false;
+            }
+        };
+
+        $response = $this->uploadLargerThanMemory($client);
+
+        $this->assertSame(0, $response['code']);
+        $this->assertStringContainsString('Not enough PHP memory', $response['error']);
+        $this->assertArrayNotHasKey('args', $this->captured);
+    }
+
+    #[Test]
+    public function it_sends_a_file_that_does_not_fit_in_php_memory_from_disk(): void
+    {
+        $response = $this->uploadLargerThanMemory(WordPressHttpClient::withDefaults());
+
+        $this->assertSame(201, $response['code']);
+        $args = $this->captured['args'];
+        $this->assertSame(120, $args['timeout']);
+        $this->assertSame('/big.bin', $args['headers']['Quant-File-Url']);
+        $this->assertArrayNotHasKey('body', $args);
+        $this->assertArrayNotHasKey('Content-Type', $args['headers'], 'cURL sets the multipart boundary');
+        $this->assertFalse(has_action('http_api_curl'), 'Other requests must not get the file');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function uploadLargerThanMemory(WordPressHttpClient $client): array
     {
         $file = tempnam(sys_get_temp_dir(), 'quant');
         file_put_contents($file, str_repeat('x', 4096));
@@ -156,14 +189,10 @@ final class WordPressHttpClientTest extends TestCase
         Functions\when('wp_convert_hr_to_bytes')->justReturn(memory_get_usage(true) + 1024);
 
         try {
-            $response = WordPressHttpClient::withDefaults()->upload('https://api.test/v1', [], $file);
+            return $client->upload('https://api.test/v1', ['Quant-File-Url' => '/big.bin'], $file);
         } finally {
             unlink($file);
         }
-
-        $this->assertSame(0, $response['code']);
-        $this->assertStringContainsString('Not enough PHP memory', $response['error']);
-        $this->assertArrayNotHasKey('args', $this->captured);
     }
 
     #[Test]
