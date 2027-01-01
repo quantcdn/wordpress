@@ -148,4 +148,76 @@ final class InternalFetcherTest extends TestCase
         $this->assertSame(0, $this->captured['args']['redirection']);
         $this->assertSame(200, $result->status);
     }
+
+    #[Test]
+    public function it_tells_the_local_server_that_visitors_use_https(): void
+    {
+        $this->stubCommonWordPressFunctions('https://example.com');
+        $fetcher = new InternalFetcher($this->mockSettings(static: ['webserver_url' => 'http://localhost']));
+
+        $fetcher->fetch('/');
+        $this->assertSame('https', $this->captured['args']['headers']['X-Forwarded-Proto']);
+
+        $fetcher->fetchAsVisitor('/a.pdf');
+        $this->assertSame('https', $this->captured['args']['headers']['X-Forwarded-Proto']);
+    }
+
+    #[Test]
+    public function it_sends_no_forwarded_protocol_when_the_request_has_the_public_protocol(): void
+    {
+        (new InternalFetcher($this->mockSettings(static: ['webserver_url' => 'http://localhost'])))->fetch('/');
+        $this->assertArrayNotHasKey('X-Forwarded-Proto', $this->captured['args']['headers']);
+
+        $this->stubCommonWordPressFunctions('https://example.com');
+        (new InternalFetcher($this->mockSettings()))->fetch('/');
+        $this->assertArrayNotHasKey('X-Forwarded-Proto', $this->captured['args']['headers']);
+    }
+
+    #[Test]
+    public function it_follows_a_redirect_to_the_other_slash_form_of_the_same_page(): void
+    {
+        $urls = [];
+        Functions\when('wp_remote_get')->alias(static function (string $url) use (&$urls): array {
+            $urls[] = $url;
+            return str_ends_with($url, '/')
+                ? ['response' => ['code' => 200], 'body' => '<html/>', 'headers' => []]
+                : ['response' => ['code' => 301], 'body' => '', 'headers' => ['location' => "{$url}/"]];
+        });
+
+        $result = (new InternalFetcher($this->mockSettings()))->fetch('/about');
+
+        $this->assertTrue($result->isOk());
+        $this->assertSame(['http://localhost:8088/about', 'http://localhost:8088/about/'], $urls);
+    }
+
+    #[Test]
+    public function a_page_that_redirects_to_itself_is_an_error_and_not_a_redirect(): void
+    {
+        Functions\when('wp_remote_get')->justReturn(['response' => ['code' => 301], 'body' => '', 'headers' => ['location' => 'http://localhost:8088/about/']]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('redirects /about/ to itself');
+
+        (new InternalFetcher($this->mockSettings()))->fetch('/about/');
+    }
+
+    #[Test]
+    public function the_same_path_on_another_host_stays_a_redirect(): void
+    {
+        Functions\when('wp_remote_get')->justReturn(['response' => ['code' => 301], 'body' => '', 'headers' => ['location' => 'https://other.test/about/']]);
+
+        $this->assertTrue((new InternalFetcher($this->mockSettings()))->fetch('/about/')->isRedirect());
+    }
+
+    #[Test]
+    public function a_file_behind_an_https_redirect_is_open_to_visitors_when_the_site_address_is_http(): void
+    {
+        Functions\when('wp_remote_get')->alias(static fn(string $url, array $args): array => isset($args['headers']['X-Forwarded-Proto'])
+            ? ['response' => ['code' => 206], 'body' => 'x', 'headers' => []]
+            : ['response' => ['code' => 301], 'body' => '', 'headers' => ['location' => 'https://localhost:8088/a.pdf']]);
+
+        $result = (new InternalFetcher($this->mockSettings(static: ['webserver_url' => 'http://localhost'])))->fetchAsVisitor('/a.pdf');
+
+        $this->assertSame(206, $result->status);
+    }
 }

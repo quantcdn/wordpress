@@ -5,7 +5,7 @@ Tags: static, cdn, static site generator, jamstack, search
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 2.0.9
+Stable tag: 2.0.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -163,6 +163,13 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 
 == Changelog ==
 
+= 2.0.10 =
+* Fixed: on a site that redirects HTTP to HTTPS in the web server or in a plugin, pages were not published when the Webserver URL is an `http://` address. The local web server answered with a redirect of the page to itself, and the queue showed the page as completed. The plugin now tells the local web server that visitors use HTTPS, and follows such a redirect once. Files in the uploads folder of these sites were skipped for the same reason. After the update, push all content once.
+* Fixed: a page that only redirects to itself is now shown as failed, with the address. It was shown as completed, with a separate error "Redirect source and destination are the same".
+* Fixed: a media library item whose file is no longer on disk, or that was deleted after it was queued, no longer fails on each push. When the whole uploads folder is missing, the item still fails.
+* Fixed: past events of The Events Calendar were not queued by a full push.
+* Fixed: a file that does not fit in PHP memory is now uploaded from disk when PHP has the cURL extension.
+
 = 2.0.9 =
 * Security: files in the uploads folder that a visitor cannot open are not uploaded to Quant. Form and access control plugins protect private documents there with web server rules or a login, but earlier versions read them from disk and uploaded them. The plugin now asks the web server for each file as an anonymous visitor first. Files that an earlier version uploaded stay in Quant until you unpublish them.
 * Added: the filter `quant_visitor_can_open_file` changes this decision for a file.
@@ -236,6 +243,9 @@ Follow the [Forms documentation](https://docs.quantcdn.io/docs/dashboard/forms).
 * Updated minimum PHP requirement to 7.4 (previously stated 8.1).
 
 == Upgrade Notice ==
+
+= 2.0.10 =
+Pages and files of sites that redirect HTTP to HTTPS in the web server are published again. Push all content once after the update.
 
 = 2.0.9 =
 Security: protected files in the uploads folder, such as documents sent with a form, are no longer uploaded to Quant.

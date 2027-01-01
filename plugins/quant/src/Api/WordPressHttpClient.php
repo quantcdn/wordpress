@@ -77,19 +77,20 @@ class WordPressHttpClient implements HttpClientInterface
             return ['code' => 0, 'body' => '', 'error' => "Could not read file: {$filePath}"];
         }
 
-        $refusal = $this->sizeRefusal((int) filesize($filePath));
+        $bytes = (int) filesize($filePath);
+        $refusal = $this->sizeRefusal($bytes);
         if ($refusal !== null) {
             return ['code' => 0, 'body' => '', 'error' => "{$refusal}: {$filePath}"];
+        }
+
+        $memoryRefusal = $this->memoryRefusal($bytes);
+        if ($memoryRefusal !== null) {
+            return $this->uploadFromDisk($url, $headers, $filePath, $fieldName, "{$memoryRefusal}: {$filePath}");
         }
 
         return $this->uploadBuffered($url, $headers, $filePath, $fieldName);
     }
 
-    /**
-     * The WordPress HTTP API sends the request body from memory, so the file
-     * is held about three times over (contents, multipart body, transport).
-     * Refuse a file that cannot fit rather than run out of memory mid-batch.
-     */
     private function sizeRefusal(int $bytes): ?string
     {
         /** This filter is documented in v2.0.0; it sets the largest file the plugin uploads (bytes). */
@@ -98,6 +99,15 @@ class WordPressHttpClient implements HttpClientInterface
             return sprintf('File is larger than the %d MB upload limit (quant_max_upload_bytes)', (int) ($limit / MB_IN_BYTES));
         }
 
+        return null;
+    }
+
+    /**
+     * The WordPress HTTP API sends the request body from memory, so the file
+     * is held about three times over (contents, multipart body, transport).
+     */
+    private function memoryRefusal(int $bytes): ?string
+    {
         if (function_exists('wp_raise_memory_limit')) {
             wp_raise_memory_limit('quant_upload');
         }
@@ -113,6 +123,42 @@ class WordPressHttpClient implements HttpClientInterface
         }
 
         return null;
+    }
+
+    /**
+     * Send a file that does not fit in PHP memory. The WordPress HTTP API cannot
+     * do that, so its cURL handle gets the file itself and reads it from disk.
+     * Without the cURL transport nothing can be sent: `$refusal` is the error.
+     *
+     * @param array<string, string> $headers
+     * @return array{code: int, body: string, headers?: array<string, mixed>, error?: string, detail?: string, transport?: bool}
+     */
+    private function uploadFromDisk(string $url, array $headers, string $filePath, string $fieldName, string $refusal): array
+    {
+        if (!$this->curlAvailable()) {
+            return ['code' => 0, 'body' => '', 'error' => $refusal];
+        }
+
+        $file = new \CURLFile($filePath, $this->mimeType($filePath), basename($filePath));
+        $attach = static function ($handle) use ($file, $fieldName): void {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- The handle of the WordPress HTTP API; it has no other way to send a file from disk.
+            curl_setopt($handle, CURLOPT_POSTFIELDS, [$fieldName => $file]);
+        };
+
+        $args = $this->baseArgs('POST', $headers);
+        $args['timeout'] = max($args['timeout'], self::UPLOAD_MIN_TIMEOUT);
+
+        add_action('http_api_curl', $attach);
+        try {
+            return $this->send($url, $args);
+        } finally {
+            remove_action('http_api_curl', $attach);
+        }
+    }
+
+    protected function curlAvailable(): bool
+    {
+        return class_exists('CURLFile') && function_exists('curl_exec') && function_exists('curl_init');
     }
 
     /**
